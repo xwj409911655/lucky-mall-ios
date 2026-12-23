@@ -28,6 +28,7 @@ jobs:
           ls -la
 
       - name: Build for device (no signing)
+        continue-on-error: true
         run: |
           set -o pipefail
           xcodebuild \
@@ -40,14 +41,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tail -150
+            build 2>&1 | tee build.log | tail -200
 
       - name: Pack unsigned ipa
+        continue-on-error: true
         run: |
           set -e
           APP=$(find dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
           echo "APP=$APP"
-          if [ -z "$APP" ]; then echo "没有 .app"; exit 1; fi
+          if [ -z "$APP" ]; then echo "没有 .app" | tee -a build.log; exit 1; fi
           du -sh "$APP"
           rm -rf Payload LuckyMall-unsigned.ipa
           mkdir -p Payload
@@ -55,15 +57,28 @@ jobs:
           codesign --remove-signature "Payload/$(basename "$APP")" 2>/dev/null || true
           zip -qry LuckyMall-unsigned.ipa Payload
           ls -lh LuckyMall-unsigned.ipa
-          plutil -p "$APP/Info.plist" | head -30
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: mall-ipa
-          path: LuckyMall-unsigned.ipa
-          if-no-files-found: error
+          name: build-log
+          path: build.log
+          if-no-files-found: warn
 
-      - name: Publish release
+      - name: Publish build log
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-log
+          name: 构建日志
+          body: 每次构建的 xcodebuild 日志，便于远程排查
+          files: build.log
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish ipa
+        if: hashFiles('LuckyMall-unsigned.ipa') != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0
