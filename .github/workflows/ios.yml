@@ -9,8 +9,7 @@ permissions:
 
 jobs:
   build:
-    # macOS runner 需要账号可用 Actions 分钟/额度；若被取消，先查 Settings → Billing
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
