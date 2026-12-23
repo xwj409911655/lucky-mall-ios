@@ -6,20 +6,19 @@ permissions:
   contents: write
 jobs:
   macping:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: probe
         run: |
           sw_vers > mac.txt
           xcodebuild -version >> mac.txt 2>&1 || true
-          which xcodegen >> mac.txt 2>&1 || echo "no xcodegen" >> mac.txt
-          env | grep -i -E 'RUNNER|CI' >> mac.txt 2>&1 || true
+          echo "RUNNER_OS=$RUNNER_OS RUNNER_ARCH=$RUNNER_ARCH" >> mac.txt
       - name: release marker
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mac-ping
           name: mac ping
-          body: macOS runner 可用性探测
+          body: macOS runner 可用性探测（macos-latest）
           files: mac.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
