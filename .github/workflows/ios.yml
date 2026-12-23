@@ -9,10 +9,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    # macOS runner 需要账号可用 Actions 分钟/额度；若被取消，先查 Settings → Billing
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Show runner
+        run: |
+          sw_vers
+          xcodebuild -version
 
       - name: Install xcodegen
         run: brew install xcodegen
@@ -35,7 +41,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tail -120
+            build 2>&1 | tail -150
 
       - name: Pack unsigned ipa
         run: |
@@ -63,8 +69,7 @@ jobs:
         with:
           tag_name: v1.0
           name: 幸运星抢兑 iOS 未签名版 v1.0
-          body: Swift 原生实现，未签名 ipa，可用 Sideloadly / AltStore 自签安装。
+          body: Swift 原生实现，未签名 ipa，可用 Sideloadly / AltStore / 爱思助手 自签安装。
           files: LuckyMall-unsigned.ipa
-          overwrite_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
