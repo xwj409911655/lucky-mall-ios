@@ -1,0 +1,70 @@
+name: build-ios
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+          ls -la
+
+      - name: Build for device (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LuckyMall.xcodeproj \
+            -scheme LuckyMall \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -120
+
+      - name: Pack unsigned ipa
+        run: |
+          set -e
+          APP=$(find dd/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          if [ -z "$APP" ]; then echo "没有 .app"; exit 1; fi
+          du -sh "$APP"
+          rm -rf Payload LuckyMall-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          codesign --remove-signature "Payload/$(basename "$APP")" 2>/dev/null || true
+          zip -qry LuckyMall-unsigned.ipa Payload
+          ls -lh LuckyMall-unsigned.ipa
+          plutil -p "$APP/Info.plist" | head -30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mall-ipa
+          path: LuckyMall-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: 幸运星抢兑 iOS 未签名版 v1.0
+          body: Swift 原生实现，未签名 ipa，可用 Sideloadly / AltStore 自签安装。
+          files: LuckyMall-unsigned.ipa
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
