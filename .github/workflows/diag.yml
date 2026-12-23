@@ -1,0 +1,59 @@
+name: diag
+on:
+  push:
+    paths: ['.github/workflows/diag.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: collect
+        env:
+          GH: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          API=https://api.github.com/repos/${{ github.repository }}
+          curl -s -H "Authorization: Bearer $GH" "$API/actions/runs?per_page=12" -o runs.json
+          python3 - <<'PY'
+import json, subprocess, os, urllib.request
+gh = os.environ['GH']
+repo = 'xwj409911655/lucky-mall-ios'
+def get(url):
+    req = urllib.request.Request(url, headers={'Authorization':'Bearer '+gh,'Accept':'application/vnd.github+json'})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except Exception as e:
+        return {'error': str(e)}
+runs = json.load(open('runs.json'))
+out = []
+for r in runs.get('workflow_runs', []):
+    item = {'run': r['run_number'], 'name': r['name'], 'branch': r['head_branch'],
+            'status': r['status'], 'conclusion': r['conclusion'],
+            'created': r['created_at'], 'started': r.get('run_started_at'), 'updated': r['updated_at'], 'jobs': []}
+    jobs = get(r['url'] + '/jobs')
+    for j in jobs.get('jobs', []):
+        jj = {'name': j['name'], 'status': j['status'], 'conclusion': j['conclusion'],
+              'runner': j.get('runner_name'), 'started': j.get('started_at'), 'completed': j.get('completed_at'),
+              'steps': [{'n': s['name'], 'c': s.get('conclusion')} for s in j.get('steps', [])], 'annotations': []}
+        ann = get('https://api.github.com/repos/%s/check-runs/%s/annotations' % (repo, j['id']))
+        if isinstance(ann, list):
+            jj['annotations'] = [{'level': a.get('annotation_level'), 'msg': a.get('message')} for a in ann]
+        elif isinstance(ann, dict) and 'error' in ann:
+            jj['annotations'] = [{'error': ann['error']}]
+        item['jobs'].append(jj)
+    out.append(item)
+json.dump(out, open('diag.json','w'), ensure_ascii=False, indent=2)
+print(open('diag.json').read()[:4000])
+PY
+      - name: publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: diag
+          name: diag
+          files: diag.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
